@@ -10,6 +10,10 @@ import {
 } from "./tournament.js";
 import { $, attempt, confirmDialog, groupBadge, h, icon, showView, toast } from "./ui.js";
 
+const DRAW_HINTS = {
+  balanced: "Spieler derselben Mannschaft werden auf beide Teams verteilt, die Teams sind ähnlich stark und möglichst neu gemischt.",
+  random: "Die Teams werden rein zufällig gelost, ohne Rücksicht auf Mannschaft und Stärke.",
+};
 const COLUMNS = [
   { key: "name", label: "Name", compare: compareNames },
   { key: "group", label: "Mannschaft", compare: (a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) },
@@ -30,6 +34,7 @@ export function openHost(tournament) {
   $("add-group").append(...GROUPS.map((group) => new Option(group, group)));
   $("courts").value = tournament.courts;
   $("duration").value = tournament.durationMinutes;
+  $("draw-mode").value = tournament.drawMode;
 
   const countdown = startCountdown(tournament.code, tournament.durationMinutes);
   const hub = startHub({
@@ -169,6 +174,10 @@ export function openHost(tournament) {
     $("availability").textContent = text;
   }
 
+  function renderDrawHint() {
+    $("draw-mode-hint").textContent = `${DRAW_HINTS[$("draw-mode").value]} Wer bisher am wenigsten gespielt hat, kommt zuerst dran.`;
+  }
+
   function playerNames(ids) {
     return ids.map((id) => findPlayer(tournament, id).name).join(", ");
   }
@@ -296,7 +305,7 @@ export function openHost(tournament) {
   };
 
   const applySettings = () => {
-    setSettings(tournament, Number($("courts").value), Number($("duration").value));
+    setSettings(tournament, Number($("courts").value), Number($("duration").value), $("draw-mode").value);
     countdown.setMinutes(tournament.durationMinutes);
   };
   $("settings-form").onsubmit = (event) => {
@@ -307,6 +316,7 @@ export function openHost(tournament) {
     });
   };
   $("courts").oninput = renderAvailability;
+  $("draw-mode").onchange = renderDrawHint;
   $("new-round").onclick = () => attempt(() => {
     applySettings();
     createRound(tournament);
@@ -365,6 +375,7 @@ export function openHost(tournament) {
   keepAwake();
 
   renderOnline();
+  renderDrawHint();
   save();
   renderAll();
 }

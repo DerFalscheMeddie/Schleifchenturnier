@@ -8,7 +8,14 @@ Statische Web-App für GitHub Pages. Die Turnierseite läuft am Rechner, Spieler
 2. Spieler scannen ihn, geben Namen und Mannschaft ein und sind im Turnier. Wer schon auf der Liste steht, wählt sich unter „Ich stehe schon auf der Liste“ aus.
 3. Jeder kann am Handy die nächste Runde aussetzen und sieht Feld, Team, Gegner und eigene Wertung. Dasselbe geht am Rechner über den Schalter in der Spielerliste.
 
-Auslosung, Wertungen und Countdown funktionieren wie in der Windows-App. Deren `turnier.json` lässt sich auf der Startseite laden.
+Für die Auslosung gibt es im Tab „Turnier“ zwei Arten:
+
+- **Ausgeglichen:** wie in der Windows-App. Mannschaften werden auf beide Teams verteilt, dann zählen ähnliche Stärke und neue Mit- und Gegenspieler.
+- **Komplett zufällig:** Teams ohne Rücksicht auf Mannschaft und Stärke.
+
+In beiden Arten kommt zuerst dran, wer bisher am wenigsten gespielt hat. Wer später dazukommt oder pausiert hat, holt also auf.
+
+Wertungen und Countdown funktionieren wie in der Windows-App. Deren `turnier.json` lässt sich auf der Startseite laden.
 
 ## Gut zu wissen
 

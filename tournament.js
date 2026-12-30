@@ -5,6 +5,8 @@ export const GROUPS = ["H1", "H2", "H3", "H4", "H5", "D1", "D2", "D3", "D4"];
 export const PLAYERS_PER_TEAM = 6;
 export const PLAYERS_PER_MATCH = PLAYERS_PER_TEAM * 2;
 export const WIN_BONUS = 5;
+/** Wie die Teams entstehen. Wer drankommt, richtet sich immer nach den bisherigen Einsätzen. */
+export const DRAW_MODES = ["balanced", "random"];
 const MAX_NAME_LENGTH = 40;
 
 const MAX_ATTEMPTS = 40;
@@ -16,7 +18,7 @@ const TEAMMATE_WEIGHT = 10;
 const OPPONENT_WEIGHT = 3;
 
 export function createTournament({ code, name = "Schleifchenturnier" }) {
-  return { version: 1, code, name, courts: 3, durationMinutes: 10, players: [], rounds: [] };
+  return { version: 1, code, name, courts: 3, durationMinutes: 10, drawMode: "balanced", players: [], rounds: [] };
 }
 
 // ---------- Spieler ----------
@@ -67,12 +69,14 @@ export function compareNames(a, b) {
 
 // ---------- Runden ----------
 
-export function setSettings(tournament, courts, durationMinutes) {
+export function setSettings(tournament, courts, durationMinutes, drawMode = tournament.drawMode) {
   if (!isWhole(courts, 1, 20) || !isWhole(durationMinutes, 1, 180)) {
     throw new Error("Spielfelder: 1–20, Spieldauer: 1–180 Minuten.");
   }
+  if (!DRAW_MODES.includes(drawMode)) throw new Error("Bitte eine Art der Auslosung auswählen.");
   tournament.courts = courts;
   tournament.durationMinutes = durationMinutes;
+  tournament.drawMode = drawMode;
 }
 
 export function usableCourts(available, courts) {
@@ -94,14 +98,16 @@ export function createRound(tournament, random = Math.random) {
   if (playingCount < PLAYERS_PER_MATCH) {
     throw new Error("Für eine Runde müssen mindestens zwölf Spieler für den Einsatz markiert sein.");
   }
-  // Wer seltener gespielt hat, kommt zuerst dran; bei Gleichstand wird durchgewechselt.
-  const rotation = tournament.rounds.length % roster.length;
+  // Wer seltener gespielt hat, kommt zuerst dran. Bei Gleichstand wird durchgewechselt oder gelost.
+  const balanced = tournament.drawMode === "balanced";
+  if (!balanced) shuffle(roster, random);
+  const rotation = balanced ? tournament.rounds.length % roster.length : 0;
   const order = new Map(roster.map((player, i) => [player.id, (i - rotation + roster.length) % roster.length]));
   roster.sort((a, b) => a.gamesPlayed - b.gamesPlayed || order.get(a.id) - order.get(b.id));
   const playing = roster.slice(0, playingCount);
   const playingIds = new Set(playing.map((player) => player.id));
   const round = {
-    matches: drawMatches(playing, tournament.rounds, random),
+    matches: balanced ? drawBalanced(playing, tournament.rounds, random) : toMatches(shuffle(playing, random)),
     restingPlayers: tournament.players.map((player) => player.id).filter((id) => !playingIds.has(id)),
   };
   tournament.rounds.push(round);
@@ -131,7 +137,8 @@ export function parseTournament(raw) {
     code: isCode(raw.code) ? raw.code : null,
     name: cleanName(raw.name).slice(0, 60) || "Schleifchenturnier",
   });
-  setSettings(tournament, raw.courts, raw.durationMinutes);
+  // Ältere Stände und die Windows-App kennen die Auswahl nicht und losen ausgeglichen.
+  setSettings(tournament, raw.courts, raw.durationMinutes, DRAW_MODES.includes(raw.drawMode) ? raw.drawMode : "balanced");
   const known = new Set();
   for (const entry of raw.players) {
     if (typeof entry?.id !== "string" || !entry.id || known.has(entry.id)) fail("Spieler-ID fehlt oder ist doppelt.");
@@ -224,12 +231,30 @@ function recalculateStats(tournament) {
   }
 }
 
+function shuffle(list, random) {
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+/** Teilt die Reihenfolge der Spieler in Sechserteams und Spiele auf. */
+function toMatches(players) {
+  const team = (start) => players.slice(start, start + PLAYERS_PER_TEAM).map((player) => player.id);
+  return Array.from({ length: players.length / PLAYERS_PER_MATCH }, (_, match) => ({
+    teamOne: team(match * PLAYERS_PER_MATCH),
+    teamTwo: team(match * PLAYERS_PER_MATCH + PLAYERS_PER_TEAM),
+    scoreOne: null, scoreTwo: null, completed: false,
+  }));
+}
+
 /**
  * Zufällige Aufstellung, die durch Tauschen verbessert wird, bis kein Tausch mehr hilft. Spieler derselben
  * Mannschaft landen dabei immer gleichmäßig in beiden Teams (Unterschied höchstens eins). Danach zählen
  * ähnliche Teamstärke und möglichst neue Mit- und Gegenspieler.
  */
-function drawMatches(players, rounds, random) {
+function drawBalanced(players, rounds, random) {
   const size = players.length;
   const index = new Map(players.map((player, i) => [player.id, i]));
   const matrix = () => new Int32Array(size * size); // flach statt verschachtelt: wird sehr oft gelesen
@@ -318,21 +343,12 @@ function drawMatches(players, rounds, random) {
   let bestCost = Infinity;
   const attempts = Math.max(1, Math.min(MAX_ATTEMPTS, Math.floor(SEARCH_BUDGET / (size * size))));
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const slots = players.map((_, i) => i);
-    for (let i = size - 1; i > 0; i -= 1) {
-      const j = Math.floor(random() * (i + 1));
-      [slots[i], slots[j]] = [slots[j], slots[i]];
-    }
+    const slots = shuffle(players.map((_, i) => i), random);
     const cost = improve(slots);
     if (cost < bestCost) {
       bestCost = cost;
       best = slots;
     }
   }
-  const team = (start) => best.slice(start, start + PLAYERS_PER_TEAM).map((slot) => players[slot].id);
-  return Array.from({ length: size / PLAYERS_PER_MATCH }, (_, match) => ({
-    teamOne: team(match * PLAYERS_PER_MATCH),
-    teamTwo: team(match * PLAYERS_PER_MATCH + PLAYERS_PER_TEAM),
-    scoreOne: null, scoreTwo: null, completed: false,
-  }));
+  return toMatches(best.map((slot) => players[slot]));
 }

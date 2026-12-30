@@ -120,11 +120,13 @@
           <div class="d-flex flex-wrap align-items-end gap-3">
             <div><label class="form-label" for="courts">Spielfelder</label><input id="courts" class="form-control number-input" type="number" min="1" max="20" required></div>
             <div><label class="form-label" for="duration">Spieldauer (Minuten)</label><input id="duration" class="form-control number-input" type="number" min="1" max="180" required></div>
+            <div><label class="form-label" for="draw-mode">Auslosung</label><select id="draw-mode" class="form-select" aria-describedby="draw-mode-hint"><option value="balanced">Ausgeglichen</option><option value="random">Komplett zufällig</option></select></div>
             <span class="text-secondary pb-2">Pro Spielfeld: 6 gegen 6</span>
             <button class="btn btn-outline-secondary ms-auto" type="submit">Einstellungen speichern</button>
             <button id="new-round" class="btn btn-primary" type="button"><i class="bi bi-shuffle"></i> Neue Runde auslosen</button>
           </div>
-          <p id="availability" class="mt-3 mb-0"></p>
+          <p id="draw-mode-hint" class="mt-3 mb-0 text-secondary"></p>
+          <p id="availability" class="mt-1 mb-0"></p>
           <p id="round-blocked" class="mt-1 mb-0 text-secondary" hidden>Speichere zuerst alle Ergebnisse der aktuellen Runde, dann kannst du neu auslosen.</p>
         </div></form>
         <div id="rounds-list"></div>

@@ -77,6 +77,64 @@ for (const block of [0, 5, 10]) test(`Drei Felder: ausgeglichen, niemand doppelt
   }
 });
 
+test("Zufällige Auslosung: alle spielen gleich viel, auch nach Pausen und bei späterem Beitritt", () => {
+  for (const count of [13, 14, 23, 30, 40, 47]) {
+    for (let seed = 0; seed < 20; seed += 1) {
+      const random = seeded(seed * 100 + count);
+      const tournament = withPlayers(count, 3);
+      setSettings(tournament, 3, 10, "random");
+      const play = (rounds) => {
+        for (let i = 0; i < rounds; i += 1) {
+          const round = createRound(tournament, random);
+          assert.equal(new Set(everyone(round)).size, Math.min(3, Math.floor(count / 12)) * 12);
+          round.matches.forEach((_, match) => finishMatch(tournament, tournament.rounds.length - 1, match, 25, 20));
+        }
+      };
+      const spread = () => {
+        const games = tournament.players.map((player) => player.gamesPlayed);
+        return Math.max(...games) - Math.min(...games);
+      };
+      for (let i = 0; i < 4; i += 1) {
+        play(1);
+        assert.ok(spread() <= 1, `${count} Spieler: Unterschied ${spread()}`);
+      }
+      tournament.players[0].playingNextRound = false;
+      play(2);
+      tournament.players[0].playingNextRound = true;
+      play(40);
+      assert.ok(spread() <= 1, "Pause nicht aufgeholt");
+    }
+    if (count === 23) continue; // Zu 24. spielen alle in jeder Runde, dann kann niemand aufholen.
+    for (let seed = 0; seed < 5; seed += 1) {
+      const random = seeded(seed);
+      const tournament = withPlayers(count, 3);
+      setSettings(tournament, 3, 10, "random");
+      for (let i = 0; i < 64; i += 1) {
+        if (i === 4) addPlayer(tournament, "Nachzügler", "H3");
+        const round = createRound(tournament, random);
+        round.matches.forEach((_, match) => finishMatch(tournament, i, match, 25, 20));
+      }
+      const games = tournament.players.map((player) => player.gamesPlayed);
+      assert.ok(Math.max(...games) - Math.min(...games) <= 1, `Nachzügler holt bei ${count} Spielern nicht auf`);
+    }
+  }
+});
+
+test("Zufällige Auslosung verteilt Mannschaften nicht, ausgeglichene schon", () => {
+  let together = 0;
+  for (let seed = 0; seed < 300; seed += 1) {
+    const tournament = withPlayers(12, 1, (i) => (i < 2 ? "H5" : "H1"));
+    setSettings(tournament, 1, 10, "random");
+    const [match] = createRound(tournament, seeded(seed * 7919)).matches;
+    const [first, second] = tournament.players;
+    if (match.teamOne.includes(first.id) === match.teamOne.includes(second.id)) together += 1;
+  }
+  assert.ok(together > 100 && together < 175, `${together} von 300, erwartet etwa 136`); // 5 von 11
+  assert.equal(parseTournament({ ...withPlayers(1, 1), drawMode: undefined }).drawMode, "balanced");
+  assert.equal(parseTournament({ ...withPlayers(1, 1), drawMode: "random" }).drawMode, "random");
+  assert.throws(() => setSettings(withPlayers(1, 1), 1, 10, "x"));
+});
+
 test("Zwei H5er spielen gegeneinander", () => {
   for (let seed = 0; seed < 100; seed += 1) {
     const tournament = withPlayers(12, 1, (i) => (i < 2 ? "H5" : i < 7 ? "H1" : "D2"));
